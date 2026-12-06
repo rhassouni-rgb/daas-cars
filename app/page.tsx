@@ -28,6 +28,29 @@ function urlFor(source: any) {
   return source ? builder.image(source) : null;
 }
 
+// === إضافة: جلب الستوري طازجاً دون كاش (إضافة/حذف تظهر فوراً) ===
+const storiesClient = client.withConfig({ useCdn: false });
+const NO_STORE: any = { cache: "no-store" };
+
+const STORY_QUERY = `*[_type == "story" && !(_id in path("drafts.**")) && coalesce(createdAt, _createdAt) >= $since]
+  | order(coalesce(createdAt, _createdAt) desc) {
+  _id,
+  title,
+  mediaType,
+  "imageUrl": image.asset->url,
+  "videoUrl": video.asset->url,
+  priceTag,
+  "createdAt": coalesce(createdAt, _createdAt),
+  "linkedProductId": linkedProduct->_id
+}`;
+
+async function fetchStories(): Promise<ShowroomStory[]> {
+  // الستوري النشط لآخر 24 ساعة فقط
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const data = await storiesClient.fetch(STORY_QUERY, { since }, NO_STORE);
+  return Array.isArray(data) ? data : [];
+}
+
 // قائمة 58 ولاية جزائرية
 const WILAYAS = [
   "01 - أدرار", "02 - الشلف", "03 - الأغواط", "04 - أم البواقي", "05 - باتنة",
@@ -109,26 +132,10 @@ export default function LuxuryCarShowroom() {
           image
         }`;
 
-        // === استعلام الستوري النشط لآخر 24 ساعة فقط ===
-        const twentyFourHoursAgo = new Date(
-          Date.now() - 24 * 60 * 60 * 1000
-        ).toISOString();
-
-        const storyQuery = `*[_type == "story" && createdAt >= "${twentyFourHoursAgo}"] | order(createdAt desc) {
-          _id,
-          title,
-          mediaType,
-          "imageUrl": image.asset->url,
-          "videoUrl": video.asset->url,
-          priceTag,
-          createdAt,
-          "linkedProductId": linkedProduct->_id
-        }`;
-
         const [pData, cData, sData] = await Promise.all([
           client.fetch(productQuery),
           client.fetch(categoryQuery),
-          client.fetch(storyQuery),
+          fetchStories().catch(() => [] as ShowroomStory[]),
         ]);
 
         setAllProducts(pData);
@@ -142,6 +149,34 @@ export default function LuxuryCarShowroom() {
     };
 
     fetchData();
+  }, []);
+
+  // === إضافة: تحديث الستوري تلقائياً (إضافة/حذف) دون إعادة تحميل ===
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const data = await fetchStories();
+        if (!active) return;
+        setStories((prev) =>
+          JSON.stringify(prev) === JSON.stringify(data) ? prev : data
+        );
+      } catch (error) {
+        console.error("Error refreshing stories:", error);
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const intervalId = setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   // ================= الدوال المساعدة =================

@@ -80,6 +80,8 @@ export default function ShowroomStoryAvatar({
   const suppressClickUntil = useRef(0);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // === إضافة: تتبّع الستوري التي يشاهدها المستخدم الآن (لمزامنة الإضافة/الحذف) ===
+  const viewingIdRef = useRef<string | null>(null);
 
   const hasActiveStories = Boolean(stories && stories.length > 0);
   const currentStory = hasActiveStories ? stories[currentIndex] : null;
@@ -121,6 +123,44 @@ export default function ShowroomStoryAvatar({
     }
     setHasUnseen(seenStoryId !== latestStoryId);
   }, [stories, hasActiveStories]);
+
+  // ================= إصلاح: مزامنة العارض مع تغيّر الستوريات (إضافة/حذف) أثناء الفتح =================
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // اختفت كل الستوريات: أغلق العارض فوراً وأزل قفل التمرير
+    if (stories.length === 0) {
+      setIsOpen(false);
+      setIsClosing(false);
+      setDragY(0);
+      setIsDragging(false);
+      setIsHolding(false);
+      return;
+    }
+
+    const id = viewingIdRef.current;
+    const idx = id ? stories.findIndex((s) => s._id === id) : -1;
+
+    if (idx >= 0) {
+      // الستوري الحالية ما زالت موجودة: أبقِ المستخدم عليها حتى لو تغيّر ترتيبها
+      if (idx !== currentIndex) setCurrentIndex(idx);
+    } else if (currentIndex > stories.length - 1) {
+      // حُذفت الستوري الحالية وكانت الأخيرة: انتقل لآخر ستوري متاحة
+      progressRef.current = 0;
+      setProgress(0);
+      setCurrentIndex(stories.length - 1);
+    } else {
+      // حُذفت الستوري الحالية: ستظهر التي حلّت مكانها من البداية
+      progressRef.current = 0;
+      setProgress(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stories]);
+
+  // يجب أن يبقى بعد تأثير المزامنة أعلاه (الأول يقرأ آخر ستوري قبل التغيير)
+  useEffect(() => {
+    viewingIdRef.current = isOpen ? currentStory?._id ?? null : null;
+  });
 
   // ================= فتح / إغلاق =================
   const handleAvatarClick = (e: React.MouseEvent | React.KeyboardEvent) => {
