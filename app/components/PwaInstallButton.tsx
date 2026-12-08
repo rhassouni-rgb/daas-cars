@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
 import { Download, X, Share, PlusSquare, MonitorDown, CheckCircle2 } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -10,6 +11,9 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export default function PwaInstallButton() {
+  const pathname = usePathname();
+  const isStudio = pathname?.startsWith("/studio");
+
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
@@ -19,7 +23,6 @@ export default function PwaInstallButton() {
   useEffect(() => {
     setMounted(true);
 
-    // التحقق هل التطبيق مثبت ويعمل كبرنامج مستقل بالفعل
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -29,7 +32,6 @@ export default function PwaInstallButton() {
       return;
     }
 
-    // اكتشاف أجهزة iOS / iPadOS بدقة
     const ua = window.navigator.userAgent;
     const iosDevice =
       /iPad|iPhone|iPod/.test(ua) ||
@@ -69,52 +71,65 @@ export default function PwaInstallButton() {
     }
   };
 
-  if (isInstalled) {
-    return (
-      <div
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "6px",
-          padding: "8px 14px",
-          borderRadius: "999px",
-          backgroundColor: "rgba(255, 215, 0, 0.12)",
-          border: "1px solid rgba(255, 215, 0, 0.4)",
-          color: "#FFD700",
-          fontSize: "12px",
-          fontWeight: "bold",
-        }}
-      >
-        <CheckCircle2 size={15} />
-        <span>التطبيق مثبّت</span>
-      </div>
-    );
-  }
+  // وضع الزر في أسفل اليسار داخل لوحة التحكم بعيداً عن زر النشر (Publish)
+  const studioPositionStyle: React.CSSProperties = isStudio
+    ? {
+        position: "fixed",
+        bottom: "14px",
+        left: "14px",
+        zIndex: 40,
+      }
+    : {};
+
+  const buttonElement = isInstalled ? (
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "6px",
+        padding: "8px 14px",
+        borderRadius: "999px",
+        backgroundColor: "rgba(255, 215, 0, 0.12)",
+        border: "1px solid rgba(255, 215, 0, 0.4)",
+        color: "#FFD700",
+        fontSize: "12px",
+        fontWeight: "bold",
+        ...studioPositionStyle,
+      }}
+    >
+      <CheckCircle2 size={15} />
+      <span>التطبيق مثبّت</span>
+    </div>
+  ) : (
+    <button
+      type="button"
+      onClick={handleInstallClick}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "8px",
+        padding: "8px 16px",
+        borderRadius: "999px",
+        backgroundColor: "#FFD700",
+        color: "#000",
+        fontWeight: "bold",
+        fontSize: "13px",
+        border: "none",
+        cursor: "pointer",
+        boxShadow: "0 0 15px rgba(255, 215, 0, 0.35)",
+        transition: "transform 0.2s ease, box-shadow 0.2s ease",
+        ...studioPositionStyle,
+      }}
+    >
+      <Download size={16} />
+      <span>تثبيت التطبيق</span>
+    </button>
+  );
 
   return (
     <>
-      <button
-        type="button"
-        onClick={handleInstallClick}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "8px",
-          padding: "8px 16px",
-          borderRadius: "999px",
-          backgroundColor: "#FFD700",
-          color: "#000",
-          fontWeight: "bold",
-          fontSize: "13px",
-          border: "none",
-          cursor: "pointer",
-          boxShadow: "0 0 15px rgba(255, 215, 0, 0.35)",
-          transition: "transform 0.2s ease, box-shadow 0.2s ease",
-        }}
-      >
-        <Download size={16} />
-        <span>تثبيت التطبيق</span>
-      </button>
+      {/* في لوحة التحكم ننقله عبر Portal إلى body ليتحرر من أي حاوية ثابتة في layout.tsx */}
+      {isStudio && mounted ? createPortal(buttonElement, document.body) : buttonElement}
 
       {mounted &&
         showGuideModal &&
